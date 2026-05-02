@@ -40,9 +40,8 @@ pub fn is_likely_age_encrypted(s: &str) -> bool {
     false
 }
 
-const GAP_LIMIT: u32 = 20;
-const MAX_BATCH: u32 = 50;
-const MAX_ADDRESSES: u32 = GAP_LIMIT * MAX_BATCH;
+pub const DEFAULT_GAP_LIMIT: u32 = 20;
+pub const DEFAULT_MAX_BATCH: u32 = 50;
 const MAX_ADDRESS_LENGTH: usize = 100; // max characters for an address (excessive to be conservative)
 const MAX_TX_BODY_SIZE: usize = 1024 * 1024; // 1MB limit for transaction broadcast body
 const BODY_READ_TIMEOUT: Duration = Duration::from_secs(30); // timeout for reading request body
@@ -626,18 +625,21 @@ async fn handle_waterfalls_req(
                 log::info!("{id:x}: page={page}, to_index={to_index}, utxo_only={utxo_only}");
             }
             utxo_only_req = utxo_only;
+            let gap_limit = state.gap_limit;
+            let max_batch = state.max_batch;
+            let max_addresses = gap_limit * max_batch;
             for desc in descriptor.into_single_descriptors().unwrap().iter() {
                 let is_single_address = !desc.has_wildcard();
-                let mut result = Vec::with_capacity(GAP_LIMIT as usize); // At least
-                for batch in 0..MAX_BATCH {
-                    let batch_start = batch * GAP_LIMIT + page as u32 * MAX_ADDRESSES;
+                let mut result = Vec::with_capacity(gap_limit as usize); // At least
+                for batch in 0..max_batch {
+                    let batch_start = batch * gap_limit + page as u32 * max_addresses;
                     let (scripts, batch_derivations_duration) =
-                        derive_script_hashes_batch(state, desc, batch_start, GAP_LIMIT).await;
+                        derive_script_hashes_batch(state, desc, batch_start, gap_limit).await;
                     derivations_duration += batch_derivations_duration;
 
                     let is_last = find_scripts(state, db, &mut result, scripts).await;
 
-                    if (is_last && batch_start + GAP_LIMIT >= to_index) || is_single_address {
+                    if (is_last && batch_start + gap_limit >= to_index) || is_single_address {
                         break;
                     }
                 }
@@ -769,11 +771,13 @@ async fn handle_last_used_index(
         // we don't need to check for no wildcard, since parse_descriptor_query guarantees we have wildcard
 
         let mut last_used_for_chain: Option<u32> = None;
+        let gap_limit = state.gap_limit;
+        let max_batch = state.max_batch;
 
-        for batch in 0..MAX_BATCH {
-            let batch_start = batch * GAP_LIMIT;
+        for batch in 0..max_batch {
+            let batch_start = batch * gap_limit;
             let (scripts, _) =
-                derive_script_hashes_batch(state, desc, batch_start, GAP_LIMIT).await;
+                derive_script_hashes_batch(state, desc, batch_start, gap_limit).await;
 
             // Check which scripts have history (either confirmed or mempool)
             let seen_blockchain = db.has_history(&scripts).unwrap();
@@ -788,7 +792,7 @@ async fn handle_last_used_index(
                 }
             }
 
-            // If no activity in this batch and we've checked at least GAP_LIMIT addresses, stop
+            // If no activity in this batch and we've checked at least gap_limit addresses, stop
             if !batch_has_activity {
                 break;
             }

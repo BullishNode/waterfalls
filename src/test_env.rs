@@ -102,6 +102,8 @@ async fn inner_launch_with_node_no_generate(
         cache_control_seconds: 0,
         request_timeout_seconds: 10,
         header_read_timeout_seconds: 10,
+        gap_limit: crate::server::route::DEFAULT_GAP_LIMIT,
+        max_batch: crate::server::route::DEFAULT_MAX_BATCH,
         ..Default::default()
     };
     let available_port = get_available_port().unwrap();

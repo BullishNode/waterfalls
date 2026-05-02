@@ -37,6 +37,12 @@ pub struct State {
 
     pub cache_control_seconds: u32,
 
+    /// Gap limit: batch size for descriptor scans, and the no-activity stop trigger past `to_index`.
+    pub gap_limit: u32,
+
+    /// Max number of batches per page in a descriptor scan. Per-page index ceiling = gap_limit * max_batch.
+    pub max_batch: u32,
+
     pub derivation_cache: Mutex<DerivationCache>,
 
     pub cached_fee_estimates: RwLock<(HashMap<u16, f64>, Option<Instant>)>,
@@ -45,6 +51,7 @@ pub struct State {
 }
 
 impl State {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         store: AnyStore,
         key: Identity,
@@ -52,6 +59,8 @@ impl State {
         max_addresses: usize,
         cache_control_seconds: u32,
         derivation_cache_capacity: usize,
+        gap_limit: u32,
+        max_batch: u32,
     ) -> Result<Self, Error> {
         Ok(State {
             key,
@@ -63,6 +72,8 @@ impl State {
             secp: bitcoin::key::Secp256k1::new(),
             max_addresses,
             cache_control_seconds,
+            gap_limit,
+            max_batch,
             derivation_cache: Mutex::new(DerivationCache::new(derivation_cache_capacity)),
             cached_fee_estimates: RwLock::new((HashMap::new(), None)),
             descriptor_metrics: Mutex::new(DescriptorMetrics::new()),

@@ -143,6 +143,16 @@ pub struct Arguments {
     #[cfg(feature = "db")]
     #[arg(env, long)]
     pub reorg_data_keep_heights: Option<u32>,
+
+    /// Gap limit: batch size for descriptor scans, and the no-activity stop trigger past `to_index`.
+    /// Default 20 (BIP44 standard). Higher values trade response size for fewer round-trips.
+    #[arg(env, long, default_value_t = route::DEFAULT_GAP_LIMIT)]
+    pub gap_limit: u32,
+
+    /// Max number of batches per page in a descriptor scan. Per-page index ceiling = gap_limit * max_batch.
+    /// Default 50 (1000 indices/page). Bump this to allow deeper one-shot scans for recovery.
+    #[arg(env, long, default_value_t = route::DEFAULT_MAX_BATCH)]
+    pub max_batch: u32,
 }
 
 // We can't automatically derive Debug for Arguments because the server_key and wif_key are sensitive data
@@ -184,7 +194,9 @@ impl std::fmt::Debug for Arguments {
             .field(
                 "mempool_sleep_between_cycles_ms",
                 &self.mempool_sleep_between_cycles_ms,
-            );
+            )
+            .field("gap_limit", &self.gap_limit)
+            .field("max_batch", &self.max_batch);
 
         #[cfg(feature = "db")]
         {
@@ -385,6 +397,8 @@ pub async fn inner_main(
         args.max_addresses,
         args.cache_control_seconds,
         args.derivation_cache_capacity,
+        args.gap_limit,
+        args.max_batch,
     )?);
 
     {
